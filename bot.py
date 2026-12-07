@@ -4,6 +4,10 @@ import json
 import random
 from datetime import date, datetime
 
+# --- ДОБАВЛЕНО ДЛЯ RENDER ---
+import threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
+
 TOKEN = os.environ.get('TELEGRAM_TOKEN')
 if not TOKEN:
     raise ValueError("Не найден TELEGRAM_TOKEN!")
@@ -136,9 +140,6 @@ def reset_if_new_day(u):
 def progress_bar(val, mx=5):
     filled = min(val, mx)
     return "█" * filled + "░" * (mx - filled)
-
-def check_subgroups(u, sphere):
-    return True
 
 @bot.message_handler(commands=['start'])
 def start(message):
@@ -283,7 +284,6 @@ def handle_action(message):
         msg = f"✅ +{pts} ({sphere})"
 
     u['actions'] = u.get('actions', []) + [text]
-    # XP
     u['xp'] = u.get('xp', 0) + pts * 10
     new_level = 1 + u['xp'] // 100
     if new_level > u.get('level', 1):
@@ -355,5 +355,23 @@ def pick_card(message):
     save_data(data)
     bot.reply_to(message, f"🌌 *Твоя карта дня:*\n\n{card}\n\n+5 XP", parse_mode='Markdown')
 
+# --- ВЕБ-СЕРВЕР ДЛЯ RENDER ---
+class HealthHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-type', 'text/plain')
+        self.end_headers()
+        self.wfile.write(b"OK")
+    def log_message(self, format, *args):
+        pass
+
+def run_health_server():
+    port = int(os.environ.get('PORT', 10000))
+    server = HTTPServer(('0.0.0.0', port), HealthHandler)
+    server.serve_forever()
+
 if __name__ == '__main__':
+    # Запускаем мини-сервер в фоне
+    threading.Thread(target=run_health_server, daemon=True).start()
+    # Запускаем самого бота
     bot.infinity_polling()
